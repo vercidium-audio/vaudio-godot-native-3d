@@ -102,6 +102,9 @@ public:
     // The EQ crossovers of a player node's most recent voice: muffling low, muffling high, send low, send high (-1 for an EQ it doesn't have), or empty when the backend doesn't report them. For tests
     PackedFloat32Array get_voice_eq_crossovers(Node *player) const;
 
+    // The pan of the reverb effect a player node's most recent voice sends to: pan mode, 2D stereo mode, direction and extent in degrees, or empty when it isn't panned or the backend doesn't report it. For tests
+    PackedFloat32Array get_voice_reverb_pan(Node *player) const;
+
     int64_t get_error_count() const
     {
         return VAAudioBackendBase::get_error_count();

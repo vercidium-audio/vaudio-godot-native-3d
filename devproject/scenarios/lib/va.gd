@@ -220,3 +220,7 @@ static func reverb_send_level(_world: Node, player: Node) -> float:
 # The THREE_EQ crossovers of a player's most recent voice: [muffling low, muffling high, send low, send high], -1 for an EQ it doesn't have. Empty when the backend doesn't report them (only FMOD does)
 static func voice_eq_crossovers(_world: Node, player: Node) -> Array:
 	return Array(VAAudioBackend.get_voice_eq_crossovers(player))
+
+# The pan of the reverb effect a player's most recent voice sends to: [pan mode, 2D stereo mode, direction, extent] in FMOD's units, or empty when it isn't panned or the backend doesn't report it (only FMOD does)
+static func voice_reverb_pan(_world: Node, player: Node) -> Array:
+	return Array(VAAudioBackend.get_voice_reverb_pan(player))

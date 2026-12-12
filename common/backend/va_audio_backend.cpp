@@ -70,6 +70,7 @@ void VAAudioBackend::_bind_methods()
     ClassDB::bind_method(D_METHOD("refresh_device_lists"), &VAAudioBackend::refresh_device_lists);
     ClassDB::bind_method(D_METHOD("get_reverb_send_level", "player"), &VAAudioBackend::get_reverb_send_level);
     ClassDB::bind_method(D_METHOD("get_voice_eq_crossovers", "player"), &VAAudioBackend::get_voice_eq_crossovers);
+    ClassDB::bind_method(D_METHOD("get_voice_reverb_pan", "player"), &VAAudioBackend::get_voice_reverb_pan);
 
     ClassDB::bind_method(D_METHOD("get_available_devices"), &VAAudioBackend::get_available_devices);
     ClassDB::bind_method(D_METHOD("get_available_capture_devices"), &VAAudioBackend::get_available_capture_devices);
@@ -215,6 +216,13 @@ PackedFloat32Array VAAudioBackend::get_voice_eq_crossovers(Node *player) const
     VAPlayer *source = Object::cast_to<VAPlayer>(player);
     VAVoice *voice = source ? source->get_last_voice() : nullptr;
     return voice ? voice->get_eq_crossovers() : PackedFloat32Array();
+}
+
+PackedFloat32Array VAAudioBackend::get_voice_reverb_pan(Node *player) const
+{
+    VAPlayer *source = Object::cast_to<VAPlayer>(player);
+    VAVoice *voice = source ? source->get_last_voice() : nullptr;
+    return voice ? voice->get_reverb_pan() : PackedFloat32Array();
 }
 
 void VAAudioBackend::refresh_device_lists()

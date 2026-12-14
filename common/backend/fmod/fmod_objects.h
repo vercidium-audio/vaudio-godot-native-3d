@@ -168,7 +168,7 @@ private:
     bool add_dsp(FMOD_DSP_TYPE type, FMOD_DSP *&dsp);
     void set_reverb_param(FMOD_DSP_SFXREVERB param, float value);
     void set_pan(const godot::Vector3 &direction);
-    void release();
+    void release() override;
 
 public:
     FMODReverbEffect();

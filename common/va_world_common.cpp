@@ -19,9 +19,11 @@ namespace va_godot
 // Smallest id reserved for custom (non-built-in) materials - matches vaudio.h's VAMaterialType comment and vaudio-unreal's FirstCustomMaterialId.
 static constexpr int FirstCustomMaterialId = 1000;
 
+VA_ASSERT_SINGLE_INHERITANCE(VAWorld);
+
 VAWorld::~VAWorld()
 {
-    VAAudioBackend::remove_device_listener(this);
+    VAAudioBackend::remove_device_listener(&device_callbacks);
 
     if (world)
     {

@@ -81,14 +81,18 @@ void VAPlayer::_bind_methods()
     ClassDB::bind_method(D_METHOD("is_dry_output_enabled"), &VAPlayer::is_dry_output_enabled);
 }
 
+VA_ASSERT_SINGLE_INHERITANCE(VAPlayer);
+
 VAPlayer::VAPlayer()
 {
-    VAAudioBackend::add_device_listener(this);
+    device_callbacks.on_release_voices = [this] { release_voices(); };
+    device_callbacks.on_recreate_voices = [this] { recreate_voices(); };
+    VAAudioBackend::add_device_listener(&device_callbacks);
 }
 
 VAPlayer::~VAPlayer()
 {
-    VAAudioBackend::remove_device_listener(this);
+    VAAudioBackend::remove_device_listener(&device_callbacks);
 
     // A decode task holds a raw pointer to this node via userdata - must not let it run after this node is destroyed.
     if (decode_task_id != WorkerThreadPool::INVALID_TASK_ID)

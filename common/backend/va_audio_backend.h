@@ -8,6 +8,7 @@
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/vector3.hpp>
 
+#include <functional>
 #include <memory>
 
 #include "va_audio_backend_base.h"
@@ -36,6 +37,35 @@ public:
     {
     }
 };
+
+// Nodes hold one of these as a member rather than inheriting VADeviceListener. Multiple inheritance makes MSVC member function pointers 16 bytes with 4 padding bytes that godot-cpp's callable_mp hashes and compares, so on ARM64 is_connected and disconnect randomly stop matching the connected callable. An unset callback is skipped
+class VADeviceCallbacks : public VADeviceListener
+{
+public:
+    std::function<void()> on_release_voices;
+    std::function<void()> on_release_effects;
+    std::function<void()> on_recreate_effects;
+    std::function<void()> on_recreate_voices;
+
+    void release_voices() override { call(on_release_voices); }
+    void release_effects() override { call(on_release_effects); }
+    void recreate_effects() override { call(on_recreate_effects); }
+    void recreate_voices() override { call(on_recreate_voices); }
+
+private:
+    static void call(const std::function<void()> &callback)
+    {
+        if (callback)
+            callback();
+    }
+};
+
+// Fails the MSVC build if a node class gets a second base class again (see VADeviceCallbacks). Use it in a .cpp, where the class is complete
+#ifdef _MSC_VER
+#define VA_ASSERT_SINGLE_INHERITANCE(T) static_assert(sizeof(void (T::*)()) == sizeof(void *), #T " must use single inheritance, or its callable_mp connections break on MSVC ARM64")
+#else
+#define VA_ASSERT_SINGLE_INHERITANCE(T)
+#endif
 
 // Engine singleton over the audio backend selected by audio/vaudio/backend, reachable from GDScript as VAAudioBackend. Nodes go through this rather than a backend type. Same name as the C# plugin's VAAudioBackend
 class VAAudioBackend : public Object

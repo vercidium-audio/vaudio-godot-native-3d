@@ -1,7 +1,13 @@
 #!/usr/bin/env python
+
+# AI-created
+
 import os
 
+# Optional linux_toolchain=<dir> (old-glibc clang toolchain, see README). It sets up the env before godot-cpp creates its own
+use_linux_toolchain = SConscript("common/linux_toolchain.SConscript")
 env = SConscript("extern/godot-cpp/SConstruct")
+use_linux_toolchain(env)
 
 # For reference:
 # - CCFLAGS are compilation flags shared between C and C++

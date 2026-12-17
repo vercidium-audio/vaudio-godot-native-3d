@@ -58,7 +58,7 @@ constexpr const char *MISSING_LISTENER_HINT = "Ensure the VAListener node is cre
 
 // Name collision: the vaudio C SDK's opaque handle type is also called "VAWorld" (global namespace); inside va_godot, 'VAWorld' means this class and '::VAWorld' the SDK handle.
 // This is a Node3D purely so the editor can draw a gizmo for the bounds_position/bounds_size AABB (see VAWorldGizmoPlugin) - the node's own transform is otherwise unused by vaudio.
-class VAWorld : public Node3D, public VADeviceListener
+class VAWorld : public Node3D
 {
     GDCLASS(VAWorld, Node3D);
 
@@ -96,8 +96,10 @@ private:
     std::vector<GroupedReverbEffect> grouped_reverb_effects;
 
     // Released and recreated in place across a full device recreation, since players and emitters hold pointers to them
-    void release_effects() override;
-    void recreate_effects() override;
+    void release_effects();
+    void recreate_effects();
+    // Forwards the device callbacks to release_effects/recreate_effects (see VADeviceCallbacks for why VAWorld doesn't inherit VADeviceListener)
+    VADeviceCallbacks device_callbacks;
 
     // Where a grouped reverb's reverb comes from relative to the listener, from its listener-relative direction. Per dimension, used by on_reverb_updated
     Vector3 get_grouped_reverb_pan(const VAVector &relative_direction) const;

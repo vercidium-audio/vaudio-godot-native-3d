@@ -34,7 +34,7 @@ struct VAPlayerVoice
     }
 };
 
-class VAPlayer : public Node3D, public VADeviceListener
+class VAPlayer : public Node3D
 {
     GDCLASS(VAPlayer, Node3D);
 
@@ -133,8 +133,10 @@ protected:
     bool restart_after_recreate = false;
 
     // A full device recreation destroys every voice and sound, so they're released first and decoded again when played. Only looping sounds restart
-    void release_voices() override;
-    void recreate_voices() override;
+    virtual void release_voices();
+    virtual void recreate_voices();
+    // Forwards the device callbacks to release_voices/recreate_voices (see VADeviceCallbacks for why VAPlayer doesn't inherit VADeviceListener)
+    VADeviceCallbacks device_callbacks;
 
     // A play() waiting for its streams to decode, which isn't playing yet. Not public, so it stays out of the generated docs
     bool is_play_requested() const

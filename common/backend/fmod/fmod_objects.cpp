@@ -330,6 +330,11 @@ PackedFloat32Array FMODVoice::get_eq_crossovers() const
     return crossovers;
 }
 
+PackedFloat32Array FMODVoice::get_reverb_pan() const
+{
+    return send_effect && backend->is_initialised() ? send_effect->get_pan_params() : PackedFloat32Array();
+}
+
 bool FMODVoice::add_to_channel(FMOD_DSP *&dsp)
 {
     if (channel && call(va_fmod.FMOD_Channel_AddDSP(channel, FMOD_CHANNELCONTROL_DSP_TAIL, dsp), "Channel::addDSP"))
@@ -626,6 +631,10 @@ void FMODReverbEffect::set_pan(const Vector3 &direction)
             pan = nullptr;
             return;
         }
+
+        // The reverb's output is stereo on a stereo device, and the default DISCRETE stereo mode ignores direction/extent for stereo input
+        FMODBackend::check(va_fmod.FMOD_DSP_SetParameterInt(pan, FMOD_DSP_PAN_MODE, FMOD_DSP_PAN_MODE_SURROUND), "DSP::setParameterInt");
+        FMODBackend::check(va_fmod.FMOD_DSP_SetParameterInt(pan, FMOD_DSP_PAN_2D_STEREO_MODE, FMOD_DSP_PAN_2D_STEREO_MODE_DISTRIBUTED), "DSP::setParameterInt");
     }
 
     float focus = std::clamp(std::sqrt(direction.x * direction.x + direction.z * direction.z), 0.0f, 1.0f);
@@ -633,6 +642,30 @@ void FMODReverbEffect::set_pan(const Vector3 &direction)
 
     FMODBackend::check(va_fmod.FMOD_DSP_SetParameterFloat(pan, FMOD_DSP_PAN_2D_DIRECTION, degrees), "DSP::setParameterFloat");
     FMODBackend::check(va_fmod.FMOD_DSP_SetParameterFloat(pan, FMOD_DSP_PAN_2D_EXTENT, 360.0f * (1.0f - focus)), "DSP::setParameterFloat");
+}
+
+PackedFloat32Array FMODReverbEffect::get_pan_params() const
+{
+    PackedFloat32Array params;
+
+    if (!pan || !owner_alive())
+        return params;
+
+    int mode = -1;
+    int stereo_mode = -1;
+    float direction = 0.0f;
+    float extent = 0.0f;
+
+    FMODBackend::check(va_fmod.FMOD_DSP_GetParameterInt(pan, FMOD_DSP_PAN_MODE, &mode, nullptr, 0), "DSP::getParameterInt");
+    FMODBackend::check(va_fmod.FMOD_DSP_GetParameterInt(pan, FMOD_DSP_PAN_2D_STEREO_MODE, &stereo_mode, nullptr, 0), "DSP::getParameterInt");
+    FMODBackend::check(va_fmod.FMOD_DSP_GetParameterFloat(pan, FMOD_DSP_PAN_2D_DIRECTION, &direction, nullptr, 0), "DSP::getParameterFloat");
+    FMODBackend::check(va_fmod.FMOD_DSP_GetParameterFloat(pan, FMOD_DSP_PAN_2D_EXTENT, &extent, nullptr, 0), "DSP::getParameterFloat");
+
+    params.push_back((float)mode);
+    params.push_back((float)stereo_mode);
+    params.push_back(direction);
+    params.push_back(extent);
+    return params;
 }
 
 void FMODReverbEffect::release()

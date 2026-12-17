@@ -3,8 +3,21 @@
 # AI-created
 
 # Linux/macOS counterpart of build.bat. Linux builds an x86_64 or arm64 .so (the host's arch), macOS builds a universal (arm64 + x86_64) .dylib.
+# Linux options:
+#   --linux-toolchain <dir>  build with a clang + old-glibc sysroot toolchain instead of the host compiler (see README)
+#   --arch x86_64|arm64      build for this arch instead of the host's; cross-building needs --linux-toolchain
 set -euo pipefail
 cd "$(dirname "$0")"
+
+ARCH_OVERRIDE=""
+LINUX_TOOLCHAIN=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --arch) ARCH_OVERRIDE="${2:?--arch needs x86_64 or arm64}"; shift 2 ;;
+        --linux-toolchain) LINUX_TOOLCHAIN="${2:?--linux-toolchain needs a folder}"; shift 2 ;;
+        *) echo "Unknown option: $1" >&2; exit 1 ;;
+    esac
+done
 
 if [ -f .env ]; then
     set -a
@@ -18,13 +31,21 @@ git submodule update --init --recursive
 case "$(uname -s)" in
     Linux)
         PLATFORM=linux; LIBEXT=".so"; EXTRA_SCONS_ARGS=""
-        case "$(uname -m)" in
+        HOST_ARCH="$(uname -m)"
+        [ "$HOST_ARCH" = aarch64 ] && HOST_ARCH=arm64
+        case "${ARCH_OVERRIDE:-$HOST_ARCH}" in
             x86_64) ARCH=x86_64; FOLDER=linux ;;
-            aarch64) ARCH=arm64; FOLDER=linux-arm64 ;;
-            *) echo "Unsupported Linux architecture: $(uname -m)" >&2; exit 1 ;;
+            aarch64|arm64) ARCH=arm64; FOLDER=linux-arm64 ;;
+            *) echo "Unsupported Linux architecture: ${ARCH_OVERRIDE:-$HOST_ARCH}" >&2; exit 1 ;;
         esac
+        if [ -n "$LINUX_TOOLCHAIN" ]; then
+            EXTRA_SCONS_ARGS="linux_toolchain=$LINUX_TOOLCHAIN"
+        elif [ "$ARCH" != "$HOST_ARCH" ]; then
+            echo "Cross-building $ARCH on $HOST_ARCH needs --linux-toolchain" >&2; exit 1
+        fi
         ;;
     Darwin)
+        if [ -n "$ARCH_OVERRIDE$LINUX_TOOLCHAIN" ]; then echo "--arch and --linux-toolchain are Linux-only" >&2; exit 1; fi
         PLATFORM=macos; ARCH=universal; FOLDER=mac; LIBEXT=".dylib"
         # Without a deployment target the plugin only loads on the build machine's macOS version or newer. 11.0 is the first arm64 macOS, and matches the vendored universal libopenal.1.dylib.
         EXTRA_SCONS_ARGS="macos_deployment_target=11.0"

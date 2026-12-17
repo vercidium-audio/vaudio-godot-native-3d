@@ -172,7 +172,9 @@ void VAWorld::_bind_methods()
 
 VAWorld::VAWorld()
 {
-    VAAudioBackend::add_device_listener(this);
+    device_callbacks.on_release_effects = [this] { release_effects(); };
+    device_callbacks.on_recreate_effects = [this] { recreate_effects(); };
+    VAAudioBackend::add_device_listener(&device_callbacks);
 
     // The bounds are an axis-aligned box - scale isn't meaningful (see _validate_property), so don't let an inherited scale skew the rendered gizmo box either.
     set_disable_scale(true);

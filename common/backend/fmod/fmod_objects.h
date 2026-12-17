@@ -139,6 +139,7 @@ public:
 
     float get_reverb_send_level() const override;
     godot::PackedFloat32Array get_eq_crossovers() const override;
+    godot::PackedFloat32Array get_reverb_pan() const override;
 
     // Called whenever the gain or effect changes, and every frame by the backend, since the voice's or listener's position may have moved
     void update_send_level();
@@ -167,7 +168,7 @@ private:
     bool add_dsp(FMOD_DSP_TYPE type, FMOD_DSP *&dsp);
     void set_reverb_param(FMOD_DSP_SFXREVERB param, float value);
     void set_pan(const godot::Vector3 &direction);
-    void release();
+    void release() override;
 
 public:
     FMODReverbEffect();
@@ -184,6 +185,9 @@ public:
     {
         return return_id;
     }
+
+    // The PAN DSP's pan mode, 2D stereo mode, 2D direction and 2D extent, read back from FMOD, or empty before it's panned. For tests
+    godot::PackedFloat32Array get_pan_params() const;
 };
 
 // Records a capture driver into a looping user-created sound, and poll() hands what's been recorded since the last poll to the data callback. Mirrors the C# plugin's FMODCaptureDevice

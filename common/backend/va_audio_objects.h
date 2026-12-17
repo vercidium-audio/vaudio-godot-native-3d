@@ -66,6 +66,12 @@ public:
     {
         return godot::PackedFloat32Array();
     }
+
+    // The reverb effect's pan as the backend applied it: pan mode, 2D stereo mode, direction and extent in degrees. Empty when the effect isn't panned or the backend doesn't report it (only FMOD does). For tests
+    virtual godot::PackedFloat32Array get_reverb_pan() const
+    {
+        return godot::PackedFloat32Array();
+    }
 };
 
 // Raw PCM pushed into the backend and played by its voice, e.g. for VAStreamSource. Its voice starts playing straight away. Deleting it closes the stream

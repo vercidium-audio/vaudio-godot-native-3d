@@ -271,11 +271,17 @@ bool FMODBackend::set_output_device(const String &name)
 
 void FMODBackend::select_driver(FMOD_SYSTEM *target)
 {
+    PackedStringArray names = get_driver_names(target);
+
+    // With no output devices, setDriver(0) is an invalid parameter, so FMOD keeps its own default
+    if (names.is_empty())
+        return;
+
     int index = 0;
 
     if (!output_device_name.is_empty())
     {
-        index = get_driver_names(target).find(output_device_name);
+        index = names.find(output_device_name);
 
         if (index < 0)
         {

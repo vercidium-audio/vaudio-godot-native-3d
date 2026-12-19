@@ -120,6 +120,7 @@ void initialize_vaudio_godot_native_3d_module(ModuleInitializationLevel p_level)
     ClassDB::register_class<va_godot::VAListener>();
     ClassDB::register_class<va_godot::VACustomMaterial>();
     ClassDB::register_class<VADefaultMaterial>();
+    VADefaultMaterial::cache_property_defaults();
     ClassDB::register_abstract_class<VARaytracedSource>();
     ClassDB::register_class<VASource>();
     ClassDB::register_class<VASourceRelative>();

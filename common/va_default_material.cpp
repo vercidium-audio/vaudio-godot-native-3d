@@ -2,6 +2,7 @@
 
 #include "va_default_material.h"
 
+#include <godot_cpp/classes/class_db_singleton.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/core/class_db.hpp>
 
@@ -130,12 +131,56 @@ void VADefaultMaterial::_bind_methods()
     ADD_PROPERTY(PropertyInfo(Variant::COLOR, "color"), "set_color", "get_color");
 }
 
+bool VADefaultMaterial::caching_property_defaults = false;
+
 VADefaultMaterial::VADefaultMaterial()
 {
+    if (!caching_property_defaults)
+        reset_properties_to_material_defaults();
 }
 
 VADefaultMaterial::~VADefaultMaterial()
 {
+}
+
+void VADefaultMaterial::cache_property_defaults()
+{
+    // Godot creates one instance on the first call and caches all of its property values
+    caching_property_defaults = true;
+    ClassDBSingleton::get_singleton()->class_get_property_default_value(get_class_static(), "absorption_lf");
+    caching_property_defaults = false;
+}
+
+bool VADefaultMaterial::_property_can_revert(const StringName &p_name) const
+{
+    Variant value;
+    return _property_get_revert(p_name, value);
+}
+
+bool VADefaultMaterial::_property_get_revert(const StringName &p_name, Variant &r_property) const
+{
+    const MaterialDefaults &defaults = get_material_defaults(material_type);
+
+    if (p_name == StringName("absorption_lf"))
+        r_property = defaults.absorption_lf;
+    else if (p_name == StringName("absorption_hf"))
+        r_property = defaults.absorption_hf;
+    else if (p_name == StringName("scattering"))
+        r_property = defaults.scattering;
+    else if (p_name == StringName("transmission_lf"))
+        r_property = defaults.transmission_lf;
+    else if (p_name == StringName("transmission_hf"))
+        r_property = defaults.transmission_hf;
+    else if (p_name == StringName("flat_transmission_lf"))
+        r_property = defaults.flat_transmission_lf;
+    else if (p_name == StringName("flat_transmission_hf"))
+        r_property = defaults.flat_transmission_hf;
+    else if (p_name == StringName("color"))
+        r_property = defaults.color;
+    else
+        return false;
+
+    return true;
 }
 
 void VADefaultMaterial::_enter_tree()
@@ -195,6 +240,7 @@ void VADefaultMaterial::set_material_type(int value)
     material_type = (VAMaterialType)value;
 
     reset_properties_to_material_defaults();
+    notify_property_list_changed();
 }
 
 void VADefaultMaterial::reset_properties_to_material_defaults()
@@ -209,8 +255,6 @@ void VADefaultMaterial::reset_properties_to_material_defaults()
     set_flat_transmission_lf(defaults.flat_transmission_lf);
     set_flat_transmission_hf(defaults.flat_transmission_hf);
     set_color(defaults.color);
-
-    notify_property_list_changed();
 }
 
 float VADefaultMaterial::get_absorption_lf() const

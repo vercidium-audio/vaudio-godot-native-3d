@@ -32,7 +32,7 @@
 		<member name="flat_transmission_hf" type="float" setter="set_flat_transmission_hf" getter="get_flat_transmission_hf" default="0.25">
 			The percentage of high-frequency energy that is lost when a permeation ray passes through a flat (plane, disk, triangle, or non-watertight mesh) surface using this material.
 		</member>
-		<member name="color" type="Color" setter="set_color" getter="get_color" default="Color(1, 1, 1, 1)">
+		<member name="color" type="Color" setter="set_color" getter="get_color" default="Color(0.223529, 0.270588, 0.298039, 1)">
 			The debug rendering color for this material (dev build only).
 		</member>
 	</members>

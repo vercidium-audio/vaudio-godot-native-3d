@@ -20,14 +20,18 @@ class VADefaultMaterial : public Node
 private:
     VAMaterialType material_type = VAMaterialMetal;
 
-    float absorption_lf = 0.05f;
-    float absorption_hf = 0.02f;
-    float scattering = 0.01f;
-    float transmission_lf = 0.1f;
-    float transmission_hf = 0.05f;
-    float flat_transmission_lf = 0.1f;
-    float flat_transmission_hf = 0.25f;
-    Color color = Color(1.0f, 1.0f, 1.0f, 1.0f);
+    // Invalid on purpose, see cache_property_defaults(). The constructor sets the real values
+    float absorption_lf = -1.0f;
+    float absorption_hf = -1.0f;
+    float scattering = -1.0f;
+    float transmission_lf = -1.0f;
+    float transmission_hf = -1.0f;
+    float flat_transmission_lf = -1.0f;
+    float flat_transmission_hf = -1.0f;
+    Color color = Color(-1.0f, -1.0f, -1.0f, 1.0f);
+
+    // true while Godot creates the instance it reads the class defaults from
+    static bool caching_property_defaults;
 
     // true once the material has been configured at runtime by _enter_tree()
     bool registered = false;
@@ -41,9 +45,16 @@ private:
 protected:
     static void _bind_methods();
 
+    // The inspector's revert button goes back to the material's built-in values, not the invalid class defaults
+    bool _property_can_revert(const StringName &p_name) const;
+    bool _property_get_revert(const StringName &p_name, Variant &r_property) const;
+
 public:
     VADefaultMaterial();
     ~VADefaultMaterial();
+
+    // Makes Godot cache invalid class defaults, must be called straight after registering this class. Godot doesn't save properties that equal the class default, and loading material_type would then reset them to that material's built-in values
+    static void cache_property_defaults();
 
     void _enter_tree() override;
 

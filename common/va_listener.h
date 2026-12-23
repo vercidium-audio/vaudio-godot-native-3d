@@ -17,6 +17,7 @@ class VAListener : public VAEmitter
 
 private:
     bool current = false;
+    VAGodotVector velocity;
 
 protected:
     static void _bind_methods();
@@ -37,6 +38,17 @@ public:
     bool is_current() const;
     void set_current(bool value);
     void make_current();
+
+    // How fast the listener is moving, in world units per second, for the doppler effect. This does not move the listener, and is not calculated from its movement, so you must set it yourself
+    void set_velocity(const VAGodotVector &value)
+    {
+        velocity = value;
+    }
+
+    VAGodotVector get_velocity() const
+    {
+        return velocity;
+    }
 
     // Called by VAWorld. Every listener in a world shares one SDK emitter, which is controlled by the current listener
     void activate(::VAEmitter *shared_handle);

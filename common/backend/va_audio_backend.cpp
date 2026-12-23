@@ -385,6 +385,12 @@ void VAAudioBackend::set_listener_position(const Vector3 &position)
         backend->set_listener_position(position);
 }
 
+void VAAudioBackend::set_listener_velocity(const Vector3 &velocity)
+{
+    if (backend)
+        backend->set_listener_velocity(velocity);
+}
+
 void VAAudioBackend::set_listener_orientation(const Vector3 &forward, const Vector3 &up)
 {
     if (backend)

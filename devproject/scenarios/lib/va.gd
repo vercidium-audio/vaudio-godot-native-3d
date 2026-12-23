@@ -16,6 +16,10 @@ static func set_value(node: Object, property: String, value: Variant) -> void:
 		return
 	node.set(property, value)
 
+# What the inspector's revert button sets the property to, or null if the node doesn't override it
+static func revert_value(node: Object, property: String) -> Variant:
+	return node.property_get_revert(property)
+
 static func connect_signal(node: Object, signal_name: String, callable: Callable) -> void:
 	if not node.has_signal(signal_name):
 		push_error("[devproject] %s has no signal '%s'" % [node, signal_name])

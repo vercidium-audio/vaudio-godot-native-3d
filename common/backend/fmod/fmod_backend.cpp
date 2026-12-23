@@ -224,13 +224,22 @@ void FMODBackend::apply_doppler_scale(float scale)
     apply_3d_settings();
 }
 
-// FMOD has no speed of sound setting, so it's folded into the doppler scale: scaling every velocity by FMOD_SPEED_OF_SOUND / speed_of_sound gives the same pitch shift as changing the speed of sound
+// FMOD has no speed of sound setting, so it's folded into the doppler scale: scaling every velocity by FMOD_SPEED_OF_SOUND / speed_of_sound gives the same pitch shift as changing the speed of sound. The velocities are scaled here rather than with FMOD's own doppler scale, which doesn't change the pitch of a sound until its position or velocity changes
+FMOD_VECTOR FMODBackend::to_fmod_velocity(const Vector3 &velocity) const
+{
+    return to_fmod(velocity * (get_doppler_scale() * FMOD_SPEED_OF_SOUND / std::max(0.0001f, get_speed_of_sound())));
+}
+
 void FMODBackend::apply_3d_settings()
 {
-    float doppler_scale = get_doppler_scale() * FMOD_SPEED_OF_SOUND / std::max(0.0001f, get_speed_of_sound());
     float units_per_metre = 1.0f / std::max(0.0001f, get_meters_per_unit());
 
-    check(va_fmod.FMOD_System_Set3DSettings(system, doppler_scale, units_per_metre, 1.0f), "System::set3DSettings");
+    check(va_fmod.FMOD_System_Set3DSettings(system, 1.0f, units_per_metre, 1.0f), "System::set3DSettings");
+
+    apply_listener();
+
+    for (FMODVoice *voice : voices)
+        voice->apply_3d_attributes();
 }
 
 void FMODBackend::apply_listener_position(const Vector3 &position)
@@ -241,7 +250,7 @@ void FMODBackend::apply_listener_position(const Vector3 &position)
 
 void FMODBackend::apply_listener_velocity(const Vector3 &velocity)
 {
-    listener_velocity = to_fmod(velocity);
+    listener_velocity = velocity;
     apply_listener();
 }
 
@@ -254,7 +263,8 @@ void FMODBackend::apply_listener_orientation(const Vector3 &forward, const Vecto
 
 void FMODBackend::apply_listener()
 {
-    check(va_fmod.FMOD_System_Set3DListenerAttributes(system, 0, &listener_position, &listener_velocity, &listener_forward, &listener_up), "System::set3DListenerAttributes");
+    FMOD_VECTOR velocity = to_fmod_velocity(listener_velocity);
+    check(va_fmod.FMOD_System_Set3DListenerAttributes(system, 0, &listener_position, &velocity, &listener_forward, &listener_up), "System::set3DListenerAttributes");
 }
 
 bool FMODBackend::set_output_device(const String &name)

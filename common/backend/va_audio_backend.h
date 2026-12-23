@@ -199,5 +199,6 @@ public:
     }
 
     void set_listener_position(const Vector3 &position);
+    void set_listener_velocity(const Vector3 &velocity);
     void set_listener_orientation(const Vector3 &forward, const Vector3 &up);
 };

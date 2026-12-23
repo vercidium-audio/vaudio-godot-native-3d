@@ -18,6 +18,10 @@ void VAPlayer3D::_bind_methods()
     ClassDB::bind_method(D_METHOD("set_rolloff_factor", "value"), &VAPlayer3D::set_rolloff_factor);
     ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "rolloff_factor", PROPERTY_HINT_RANGE, "0.0,10.0,0.1,or_greater"), "set_rolloff_factor", "get_rolloff_factor");
 
+    ClassDB::bind_method(D_METHOD("get_velocity"), &VAPlayer3D::get_velocity);
+    ClassDB::bind_method(D_METHOD("set_velocity", "value"), &VAPlayer3D::set_velocity);
+    ADD_PROPERTY(PropertyInfo(Variant::VECTOR3, "velocity"), "set_velocity", "get_velocity");
+
     // Script-only alias for `reference_distance` - not exposed in the inspector, see va_player3d.h's get_unit_size().
     ClassDB::bind_method(D_METHOD("get_unit_size"), &VAPlayer3D::get_unit_size);
     ClassDB::bind_method(D_METHOD("set_unit_size", "value"), &VAPlayer3D::set_unit_size);
@@ -38,6 +42,7 @@ void VAPlayer3D::configure_voice(VAVoice &voice)
     voice.set_reference_distance(reference_distance);
     voice.set_rolloff(rolloff_factor);
     voice.set_position(get_global_position());
+    voice.set_velocity(velocity);
 }
 
 void VAPlayer3D::_process(double delta)
@@ -73,4 +78,12 @@ void VAPlayer3D::set_rolloff_factor(float value)
 
     for (auto &voice : voices)
         voice.get()->set_rolloff(value);
+}
+
+void VAPlayer3D::set_velocity(const Vector3 &value)
+{
+    velocity = value;
+
+    for (auto &voice : voices)
+        voice.get()->set_velocity(value);
 }

@@ -85,7 +85,6 @@ private:
     float send_distance_gain() const;
 
     void apply_mode();
-    void apply_3d_attributes();
 
 public:
     FMODVoice(FMODBackend *backend, FMOD_CHANNEL *channel, float sample_rate, float length, bool spatialised, FMOD_SOUND *stream_sound);
@@ -93,6 +92,9 @@ public:
 
     FMODVoice(const FMODVoice &) = delete;
     FMODVoice &operator=(const FMODVoice &) = delete;
+
+    // Also called by the backend when the doppler scale or speed of sound changes, which scale the velocity
+    void apply_3d_attributes();
 
     // Stops the channel and frees its DSPs and stream sound. Called by the backend's shutdown for voices that outlive it
     void release();

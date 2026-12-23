@@ -360,7 +360,7 @@ void FMODVoice::apply_3d_attributes()
         return;
 
     FMOD_VECTOR fmod_position = FMODBackend::to_fmod(position);
-    FMOD_VECTOR fmod_velocity = FMODBackend::to_fmod(velocity);
+    FMOD_VECTOR fmod_velocity = backend->to_fmod_velocity(velocity);
     call(va_fmod.FMOD_Channel_Set3DAttributes(channel, &fmod_position, &fmod_velocity), "Channel::set3DAttributes");
 }
 

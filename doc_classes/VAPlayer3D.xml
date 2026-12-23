@@ -16,5 +16,8 @@
 		<member name="rolloff_factor" type="float" setter="set_rolloff_factor" getter="get_rolloff_factor" default="1.0">
 			How quickly the sound attenuates with distance beyond [member reference_distance]. Higher values fall off faster.
 		</member>
+		<member name="velocity" type="Vector3" setter="set_velocity" getter="get_velocity" default="Vector3(0, 0, 0)">
+			How fast this source is moving, in world units per second, for the doppler effect. This does not move the source, and is not calculated from its movement, so you must set it yourself. See also [member VAWorld.doppler_scale].
+		</member>
 	</members>
 </class>

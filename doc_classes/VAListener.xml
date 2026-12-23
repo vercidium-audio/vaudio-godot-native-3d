@@ -22,5 +22,8 @@
 		<member name="current" type="bool" setter="set_current" getter="is_current" default="false">
 			If [code]true[/code], this is the world's current listener. Setting it to [code]false[/code] hands over to another listener in the world. If this is the only listener, it stays current.
 		</member>
+		<member name="velocity" type="Vector3" setter="set_velocity" getter="get_velocity" default="Vector3(0, 0, 0)">
+			How fast the listener is moving, in world units per second, for the doppler effect. This does not move the listener, and is not calculated from its movement, so you must set it yourself. See also [member VAWorld.doppler_scale].
+		</member>
 	</members>
 </class>

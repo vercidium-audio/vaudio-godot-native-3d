@@ -39,7 +39,7 @@ private:
 
     // FMOD rejects every listener update while these aren't unit length and perpendicular, and apply_all_settings sets the position first
     FMOD_VECTOR listener_position = {0, 0, 0};
-    FMOD_VECTOR listener_velocity = {0, 0, 0};
+    Vector3 listener_velocity;
     FMOD_VECTOR listener_forward = {0, 0, -1};
     FMOD_VECTOR listener_up = {0, 1, 0};
 
@@ -100,6 +100,9 @@ public:
     }
 
     static FMOD_SOUND_FORMAT to_fmod(VAPcmFormat format);
+
+    // Includes the doppler scale and speed of sound
+    FMOD_VECTOR to_fmod_velocity(const Vector3 &velocity) const;
 
     // FMOD's PCM8 is signed, VAPcmFormat's 8-bit formats are unsigned like OpenAL's, so this converts either way
     static void toggle_sign8(uint8_t *data, unsigned int length);

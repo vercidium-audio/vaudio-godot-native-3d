@@ -14,6 +14,7 @@
 #include "va_device_name.h"
 #include "va_engine_util.h"
 
+#include <algorithm>
 #include <cstring>
 #include <string>
 
@@ -144,11 +145,13 @@ void OpenALBackend::apply_distance_model(VADistanceModel model)
 void OpenALBackend::apply_meters_per_unit(float value)
 {
     alListenerf_(AL_METERS_PER_UNIT, value);
+    apply_speed_of_sound(get_speed_of_sound());
 }
 
+// OpenAL's speed of sound is in world units per second, like the velocities it's compared to for doppler
 void OpenALBackend::apply_speed_of_sound(float value)
 {
-    alSpeedOfSound_(value);
+    alSpeedOfSound_(value / std::max(0.0001f, get_meters_per_unit()));
 }
 
 void OpenALBackend::apply_doppler_scale(float scale)

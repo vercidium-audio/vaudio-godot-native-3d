@@ -17,6 +17,10 @@ void VAListener::_bind_methods()
     ClassDB::bind_method(D_METHOD("set_current", "value"), &VAListener::set_current);
     ClassDB::bind_method(D_METHOD("make_current"), &VAListener::make_current);
     ADD_PROPERTY(PropertyInfo(Variant::BOOL, "current"), "set_current", "is_current");
+
+    ClassDB::bind_method(D_METHOD("get_velocity"), &VAListener::get_velocity);
+    ClassDB::bind_method(D_METHOD("set_velocity", "value"), &VAListener::set_velocity);
+    ADD_PROPERTY(PropertyInfo(Variant(VAGodotVector()).get_type(), "velocity"), "set_velocity", "get_velocity");
 }
 
 VAListener::VAListener()

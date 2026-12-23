@@ -20,6 +20,7 @@
 #include "va_debugger_plugin.h"
 #include "va_emitter.h"
 #include "va_engine_util.h"
+#include "va_listener.h"
 
 namespace va_godot
 {
@@ -333,6 +334,7 @@ void VAWorld::_process(double delta)
         Vector3 up = listener->get_global_transform().basis.get_column(1);
 
         manager->set_listener_position(position);
+        manager->set_listener_velocity(static_cast<VAListener *>(listener)->get_velocity());
         manager->set_listener_orientation(forward, up);
     }
 

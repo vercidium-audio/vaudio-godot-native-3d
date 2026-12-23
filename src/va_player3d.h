@@ -15,6 +15,7 @@ private:
     float max_distance = 100.0f;
     float reference_distance = 8.0f;
     float rolloff_factor = 1.0f;
+    Vector3 velocity;
 
 protected:
     static void _bind_methods();
@@ -31,6 +32,9 @@ public:
     void set_reference_distance(float value);
     void set_rolloff_factor(float value);
 
+    // How fast this source is moving, in world units per second, for the doppler effect. This does not move the source, and is not calculated from its movement, so you must set it yourself
+    void set_velocity(const Vector3 &value);
+
     float get_max_distance() const
     {
         return max_distance;
@@ -44,6 +48,11 @@ public:
     float get_rolloff_factor() const
     {
         return rolloff_factor;
+    }
+
+    Vector3 get_velocity() const
+    {
+        return velocity;
     }
 
     // Script-only alias for `reference_distance` matching AudioStreamPlayer3D's `unit_size` (see va_conversion_plugin.cpp's matching remap).

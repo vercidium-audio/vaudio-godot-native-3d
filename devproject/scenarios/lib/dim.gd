@@ -104,6 +104,14 @@ static func add_reverb_room_mesh_partition(root: Node, mesh: Mesh, material: Str
 	root.add_child(mesh_instance)
 	return mesh_instance
 
+static func add_reverb_room_csg_mesh_partition(root: Node, mesh: Mesh, material: String) -> Node:
+	var csg_mesh := CSGMesh3D.new()
+	csg_mesh.mesh = mesh
+	csg_mesh.position = Vector3(0, 3, 0)
+	csg_mesh.set_meta(MATERIAL_META, material)
+	root.add_child(csg_mesh)
+	return csg_mesh
+
 const SEALING_SIZE :=Vector3(PARTITION_THICKNESS_METRES, 7, 9)
 const NARROW_SIZE := Vector3(PARTITION_THICKNESS_METRES, 7, 0.9)
 

@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[sub_resource type="BoxMesh" id="BoxMesh_nagh2"]
+size = Vector3(0.61, 0.13, 0.47)
+
+[node name="NoMaterial" type="MeshInstance3D" unique_id=2017999012]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -2)
+mesh = SubResource("BoxMesh_nagh2")

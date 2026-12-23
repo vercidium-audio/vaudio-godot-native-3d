@@ -28,6 +28,8 @@
 #include "va_listener.h"
 #include "va_custom_material.h"
 #include "va_material_properties_inspector_plugin.h"
+#include "va_mesh_bvh_cache.h"
+#include "va_mesh_bvh_export_plugin.h"
 #include "va_networked_stream_source.h"
 #include "va_node_gizmo.h"
 #include "va_primitive_ref.h"
@@ -101,6 +103,7 @@ void initialize_vaudio_godot_native_3d_module(ModuleInitializationLevel p_level)
         ClassDB::register_class<va_godot::VADebuggerPlugin>();
         ClassDB::register_class<va_godot::VADebuggerBridge>();
         ClassDB::register_class<va_godot::VABackendExportPlugin>();
+        ClassDB::register_class<va_godot::VAMeshBVHExportPlugin>();
         // Not auto-added via EditorPlugins::add_by_type - plugin.gd adds it as a child, so it can be toggled in the Plugins tab
         ClassDB::register_class<va_godot::VAConversionPlugin>();
         return;
@@ -159,6 +162,8 @@ void uninitialize_vaudio_godot_native_3d_module(ModuleInitializationLevel p_leve
     {
         return;
     }
+
+    va_godot::mesh_bvh_cache::stop();
 
     if (Engine::get_singleton()->has_singleton("VAAudioBackend"))
         Engine::get_singleton()->unregister_singleton("VAAudioBackend");

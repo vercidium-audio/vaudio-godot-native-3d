@@ -72,6 +72,10 @@ if platform == "windows":
     env.Append(LINKFLAGS=["/DELAYLOAD:vaudionative.dll"])
     env.Append(LIBS=["delayimp"])
 
+# For std::thread, as glibc older than 2.34 has a separate pthread library
+if platform == "linux":
+    env.Append(CCFLAGS=["-pthread"], LINKFLAGS=["-pthread"])
+
 # godot-cpp already adds an $ORIGIN rpath on Linux; add the @loader_path equivalent on macOS so the libvaudionative / libopenal copies SConstruct drops beside the plugin are found at load time. build-unix.sh additionally rewrites libvaudionative's recorded path to @loader_path (it's linked with no -install_name).
 if platform == "macos":
     env.Append(LINKFLAGS=["-Wl,-rpath,@loader_path"])

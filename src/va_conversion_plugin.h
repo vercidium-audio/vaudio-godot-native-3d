@@ -14,6 +14,7 @@
 #include "va_backend_export_plugin.h"
 #include "va_material_inspector_plugin.h"
 #include "va_material_properties_inspector_plugin.h"
+#include "va_mesh_bvh_export_plugin.h"
 #include "va_node_gizmo.h"
 #include "va_world_gizmo.h"
 
@@ -82,6 +83,7 @@ private:
     Ref<VANodeGizmoPlugin> node_gizmo_plugin;
     Ref<VADebuggerPlugin> debugger_plugin;
     Ref<VABackendExportPlugin> backend_export_plugin;
+    Ref<VAMeshBVHExportPlugin> mesh_bvh_export_plugin;
     VADebuggerBridge *debugger_bridge = nullptr;
 
     void refresh_output_device_setting();

@@ -4,6 +4,9 @@ extends RefCounted
 
 # Standard (native GDExtension) plugin adapter - the C# plugin has its own va.gd with the same functions. Property names are always given in snake_case.
 
+# Whether the plugin raytraces CSGMesh3D nodes
+const SUPPORTS_CSG_MESH := true
+
 static func get_value(node: Object, property: String) -> Variant:
 	if not property in node:
 		push_error("[devproject] %s has no property '%s'" % [node, property])
@@ -228,3 +231,15 @@ static func voice_eq_crossovers(_world: Node, player: Node) -> Array:
 # The pan of the reverb effect a player's most recent voice sends to: [pan mode, 2D stereo mode, direction, extent] in FMOD's units, or empty when it isn't panned or the backend doesn't report it (only FMOD does)
 static func voice_reverb_pan(_world: Node, player: Node) -> Array:
 	return Array(VAAudioBackend.get_voice_reverb_pan(player))
+
+# How many meshes have used the mesh BVH cache since the game started. The world is unused, but the C# adapter needs it to reach VAWorld's statics
+static func mesh_bvh_cache_hits(_world: Node) -> int:
+	return VAWorld.get_mesh_bvh_cache_hit_count()
+
+# How many files the mesh BVH cache has built and saved since the game started
+static func mesh_bvh_cache_builds(_world: Node) -> int:
+	return VAWorld.get_mesh_bvh_cache_build_count()
+
+# How many meshes are still waiting to be saved
+static func mesh_bvh_cache_pending(_world: Node) -> int:
+	return VAWorld.get_mesh_bvh_cache_pending_count()

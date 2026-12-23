@@ -347,6 +347,9 @@ void VAConversionPlugin::_enter_tree()
     backend_export_plugin.instantiate();
     add_export_plugin(backend_export_plugin);
 
+    mesh_bvh_export_plugin.instantiate();
+    add_export_plugin(mesh_bvh_export_plugin);
+
     debugger_bridge = memnew(VADebuggerBridge);
     debugger_bridge->set_debugger_plugin(debugger_plugin.ptr());
     Engine::get_singleton()->register_singleton(DEBUGGER_BRIDGE_SINGLETON_NAME, debugger_bridge);
@@ -404,4 +407,7 @@ void VAConversionPlugin::_exit_tree()
 
     remove_export_plugin(backend_export_plugin);
     backend_export_plugin.unref();
+
+    remove_export_plugin(mesh_bvh_export_plugin);
+    mesh_bvh_export_plugin.unref();
 }

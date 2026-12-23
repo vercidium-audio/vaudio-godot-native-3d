@@ -21,6 +21,7 @@
 #include "va_emitter.h"
 #include "va_engine_util.h"
 #include "va_listener.h"
+#include "va_mesh_bvh_cache.h"
 
 namespace va_godot
 {
@@ -169,6 +170,11 @@ void VAWorld::_bind_methods()
     ClassDB::bind_static_method("VAWorld", D_METHOD("get_builtin_material_names"), &VAWorld::get_builtin_material_names);
     ClassDB::bind_static_method("VAWorld", D_METHOD("get_material_meta_key"), &VAWorld::get_material_meta_key);
     ClassDB::bind_static_method("VAWorld", D_METHOD("get_use_flat_transmission_meta_key"), &VAWorld::get_use_flat_transmission_meta_key);
+
+    // For the devproject tests
+    ClassDB::bind_static_method("VAWorld", D_METHOD("get_mesh_bvh_cache_hit_count"), &mesh_bvh_cache::get_hit_count);
+    ClassDB::bind_static_method("VAWorld", D_METHOD("get_mesh_bvh_cache_build_count"), &mesh_bvh_cache::get_build_count);
+    ClassDB::bind_static_method("VAWorld", D_METHOD("get_mesh_bvh_cache_pending_count"), &mesh_bvh_cache::get_pending_count);
 }
 
 VAWorld::VAWorld()
@@ -321,6 +327,8 @@ void VAWorld::_process(double delta)
 
         return;
     }
+
+    mesh_bvh_cache::log_save_error();
 
     VAAudioBackend *manager = VAAudioBackend::get_singleton();
 

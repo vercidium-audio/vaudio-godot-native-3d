@@ -2,6 +2,8 @@
 
 #include "va_world.h"
 
+#include <utility>
+
 #include <godot_cpp/classes/box_shape3d.hpp>
 #include <godot_cpp/classes/capsule_shape3d.hpp>
 #include <godot_cpp/classes/collision_object3d.hpp>
@@ -21,26 +23,51 @@
 
 #include "va_conversions.h"
 #include "va_engine_util.h"
+#include "va_mesh_bvh_cache.h"
 
-// Port of VAWorldPrimitives.cs. CSG box/cylinder/sphere, CollisionShape3D box/sphere/capsule/cylinder/world-boundary/concave-polygon/convex-polygon/height-map, and MeshInstance3D are covered; CsgPolygon3D/CsgMesh3D still need their own mesh-to-triangle-list conversion helpers and are left as a no-op fallthrough for now.
+// Port of VAWorldPrimitives.cs. CSG box/cylinder/sphere, CollisionShape3D box/sphere/capsule/cylinder/world-boundary/concave-polygon/convex-polygon/height-map, MeshInstance3D and CSGMesh3D are covered. CSGPolygon3D isn't raytraced yet.
 
 namespace va_godot
 {
 
-bool VAWorld::passes_propagation_filter(Node *node, PropagateMode propagateMode)
+bool VAWorld::resolve_material(Node *node, std::optional<VAMaterialType> own_material, VAMaterialType &material, bool &use_flat_transmission, PropagateMode &propagate_mode)
 {
+    // A node's own material always wins
+    if (own_material)
+    {
+        material = *own_material;
+    }
+
+    propagate_mode = read_propagate_mode(node, propagate_mode);
+
+    // Use this specific transmission override rather than the parent's
+    if (node->has_meta(UseFlatTransmissionMetaKey()))
+    {
+        use_flat_transmission = node->get_meta(UseFlatTransmissionMetaKey());
+    }
+
+    // Ignore nodes without materials
+    if (material == VAMaterialAir)
+        return false;
+
+    if (own_material)
+        return true;
+
     bool is_collider = Object::cast_to<CollisionShape3D>(node) != nullptr;
 
-    if (propagateMode == PropagateMode::Colliders && !is_collider)
-        return false;
-    if (propagateMode == PropagateMode::Visuals && is_collider)
-        return false;
+    if (propagate_mode == PropagateMode::Colliders)
+        return is_collider;
+    if (propagate_mode == PropagateMode::Visuals)
+        return !is_collider;
+    return true;
+}
 
-    // The VAWorld's render/collision layer masks control which nodes an inherited material is applied to.
+bool VAWorld::passes_layer_masks(Node *node)
+{
     if (VisualInstance3D *visual = Object::cast_to<VisualInstance3D>(node))
         return (visual->get_layer_mask() & render_layers) != 0;
 
-    if (is_collider)
+    if (Object::cast_to<CollisionShape3D>(node))
     {
         if (CollisionObject3D *body = Object::cast_to<CollisionObject3D>(node->get_parent()))
             return (body->get_collision_layer() & collision_layers) != 0;
@@ -605,38 +632,9 @@ void VAWorld::create_primitive(CollisionShape3D *collision_shape, VAMaterialType
         prim = p;
         kind = VAPrimitiveKind::Plane;
     }
-    else if (Ref<ConcavePolygonShape3D> concave_polygon = shape; concave_polygon.is_valid())
+    else if (TriangleReader reader = get_triangle_reader(collision_shape); reader.read)
     {
-        prim = add_shape_mesh_primitive(collision_shape, shape, "concave polygon", [&](VAVector &min, VAVector &max)
-        {
-            return ConvertConcavePolygonToVAudio(concave_polygon, min, max);
-        }, "it has no faces", material, ToVAudio(global_transform), shared_mesh);
-
-        if (!prim)
-            return;
-
-        kind = VAPrimitiveKind::Mesh;
-    }
-    else if (Ref<ConvexPolygonShape3D> convex_polygon = shape; convex_polygon.is_valid())
-    {
-        // The debug mesh has a lines surface (skipped) and a triangle surface of the hull Godot computed
-        prim = add_shape_mesh_primitive(collision_shape, shape, "convex polygon", [&](VAVector &min, VAVector &max)
-        {
-            Ref<ArrayMesh> debug_mesh = convex_polygon->get_debug_mesh();
-            return debug_mesh.is_valid() ? ConvertMeshToVAudio(debug_mesh, min, max) : std::vector<VAVector>();
-        }, "Godot returned no hull triangles for it", material, ToVAudio(global_transform), shared_mesh);
-
-        if (!prim)
-            return;
-
-        kind = VAPrimitiveKind::Mesh;
-    }
-    else if (Ref<HeightMapShape3D> height_map = shape; height_map.is_valid())
-    {
-        prim = add_shape_mesh_primitive(collision_shape, shape, "height map", [&](VAVector &min, VAVector &max)
-        {
-            return ConvertHeightMapToVAudio(height_map, min, max);
-        }, "its dimensions are less than 2x2", material, ToVAudio(global_transform), shared_mesh);
+        prim = add_shape_mesh_primitive(collision_shape, reader, material, ToVAudio(global_transform), shared_mesh);
 
         if (!prim)
             return;
@@ -687,7 +685,7 @@ void VAWorld::on_collision_shape_changed(CollisionShape3D *collision_shape)
     if (ref->kind == VAPrimitiveKind::Mesh)
     {
         VAMaterialType material = vaMeshPrimitiveGetMaterial((VAMeshPrimitive *)ref->primitive);
-        invalidate_shared_mesh((SharedMesh *)ref->shared_geometry);
+        invalidate_edited_mesh((SharedMesh *)ref->shared_geometry);
         remove_primitive(collision_shape, false);
         create_primitive(collision_shape, material);
     }
@@ -695,90 +693,126 @@ void VAWorld::on_collision_shape_changed(CollisionShape3D *collision_shape)
         update_collision_shape_primitive(collision_shape, ref.ptr());
 }
 
-void VAWorld::create_primitive(MeshInstance3D *mesh_instance, VAMaterialType material, bool use_flat_transmission)
+VAWorld::TriangleReader VAWorld::get_triangle_reader(Node *node)
 {
-    if (mesh_instance->has_meta(PrimitiveMetaKey()))
+    TriangleReader reader;
+
+    if (MeshInstance3D *mesh_instance = Object::cast_to<MeshInstance3D>(node))
+        reader.resource = mesh_instance->get_mesh();
+    else if (CSGMesh3D *csg_mesh = Object::cast_to<CSGMesh3D>(node))
+        reader.resource = csg_mesh->get_mesh();
+    else if (CollisionShape3D *collision_shape = Object::cast_to<CollisionShape3D>(node))
+        reader.resource = collision_shape->get_shape();
+
+    if (Ref<Mesh> mesh = reader.resource; mesh.is_valid())
     {
+        reader.read = [mesh](VAVector &min, VAVector &max)
+        {
+            return ConvertMeshToVAudio(mesh, min, max);
+        };
+    }
+    else if (Ref<ConcavePolygonShape3D> concave_polygon = reader.resource; concave_polygon.is_valid())
+    {
+        reader.read = [concave_polygon](VAVector &min, VAVector &max)
+        {
+            return ConvertConcavePolygonToVAudio(concave_polygon, min, max);
+        };
+        reader.empty_reason = "it has no faces";
+    }
+    else if (Ref<ConvexPolygonShape3D> convex_polygon = reader.resource; convex_polygon.is_valid())
+    {
+        // The debug mesh has a lines surface (skipped) and a triangle surface of the hull Godot computed
+        reader.read = [convex_polygon](VAVector &min, VAVector &max)
+        {
+            Ref<ArrayMesh> debug_mesh = convex_polygon->get_debug_mesh();
+            return debug_mesh.is_valid() ? ConvertMeshToVAudio(debug_mesh, min, max) : std::vector<VAVector>();
+        };
+        reader.empty_reason = "Godot returned no hull triangles for it";
+    }
+    else if (Ref<HeightMapShape3D> height_map = reader.resource; height_map.is_valid())
+    {
+        reader.read = [height_map](VAVector &min, VAVector &max)
+        {
+            return ConvertHeightMapToVAudio(height_map, min, max);
+        };
+        reader.empty_reason = "its dimensions are less than 2x2";
+    }
+
+    return reader;
+}
+
+void VAWorld::create_mesh_node_primitive(Node3D *mesh_node, VAMaterialType material, bool use_flat_transmission)
+{
+    if (mesh_node->has_meta(PrimitiveMetaKey()))
+        return;
+
+    TriangleReader reader = get_triangle_reader(mesh_node);
+    if (!reader.read)
+    {
+        VA_WARN(mesh_node->get_class(), " ", mesh_node->get_name(), " will not affect raytracing as it has no mesh");
         return;
     }
 
-    Ref<Mesh> mesh = mesh_instance->get_mesh();
-    if (mesh.is_null())
-    {
-        VA_WARN("MeshInstance3D ", mesh_instance->get_name(), " will not affect raytracing as it has no mesh");
-        return;
-    }
-
-    VAMatrix mat = ToVAudio(mesh_instance->get_global_transform());
+    VAMatrix mat = ToVAudio(mesh_node->get_global_transform());
 
     SharedMesh *shared_mesh = nullptr;
-    VAMeshPrimitive *prim = create_shared_mesh_primitive(mesh, [&](VAVector &min, VAVector &max)
-    {
-        return ConvertMeshToVAudio(mesh, min, max);
-    }, material, mat, mesh_instance, shared_mesh);
+    VAMeshPrimitive *prim = create_shared_mesh_primitive(reader, material, mat, mesh_node, shared_mesh);
 
     if (!prim)
         return;
 
     VAResult permeation_result = vaMeshPrimitiveSetUseFlatTransmission(prim, use_flat_transmission);
     if (permeation_result != VA_SUCCESS && permeation_result != VA_UNCHANGED)
-    {
-        VA_ERROR(
-            "VAWorld::create_primitive(MeshInstance3D) failed to set flat transmission for '",
-            mesh_instance->get_name(), "' (VAResult=", VAResultToString(permeation_result), ")");
-    }
+        VA_ERROR_RESULT(permeation_result, "Failed to set flat transmission for ", mesh_node->get_class(), " ", mesh_node->get_name(), ".");
 
-    if (!add_shared_mesh_primitive(prim, shared_mesh, mesh_instance, "MeshInstance3D"))
+    if (!add_shared_mesh_primitive(prim, shared_mesh, mesh_node, mesh_node->get_class()))
         return;
 
-    VAPrimitiveRef *ref = attach_watcher(mesh_instance, prim, VAPrimitiveKind::Mesh, [this, mesh_instance, prim]()
+    VAPrimitiveRef *ref = attach_watcher(mesh_node, prim, VAPrimitiveKind::Mesh, [mesh_node, prim]()
     {
-        VAMatrix updated_mat = ToVAudio(mesh_instance->get_global_transform());
+        VAMatrix updated_mat = ToVAudio(mesh_node->get_global_transform());
 
         // TransformWatcher only fires on an actual transform change, so VA_UNCHANGED is not expected here, but isn't an error either.
         VAResult transform_result = vaMeshPrimitiveSetTransform(prim, &updated_mat);
         if (transform_result != VA_SUCCESS && transform_result != VA_UNCHANGED)
-        {
-            VA_ERROR(
-                "VAWorld::create_primitive(MeshInstance3D) failed to update transform for '",
-                mesh_instance->get_name(), "' (VAResult=", VAResultToString(transform_result), ")");
-        }
+            VA_ERROR_RESULT(transform_result, "Failed to update the transform of ", mesh_node->get_class(), " ", mesh_node->get_name(), ".");
     });
 
     ref->shared_geometry = shared_mesh;
 
     // Editing the mesh resource (e.g. a BoxMesh's size) doesn't move the node, so the watcher won't see it
-    ref->shape_resource = mesh;
-    ref->on_shape_changed = [this, mesh_instance, material, use_flat_transmission]()
+    ref->shape_resource = reader.resource;
+    ref->on_shape_changed = [this, mesh_node, material, use_flat_transmission]()
     {
-        on_mesh_instance_changed(mesh_instance, material, use_flat_transmission);
+        on_node_mesh_changed(mesh_node, material, use_flat_transmission);
     };
     ref->shape_callable = callable_mp(ref, &VAPrimitiveRef::shape_changed);
-    mesh->connect("changed", ref->shape_callable);
+    reader.resource->connect("changed", ref->shape_callable);
 
-    mesh_instance->set_meta(PrimitiveMetaKey(), ref);
+    mesh_node->set_meta(PrimitiveMetaKey(), ref);
 }
 
 // Like on_collision_shape_changed for a mesh: the triangles are baked into the shared mesh, so recreate it from scratch
-void VAWorld::on_mesh_instance_changed(MeshInstance3D *mesh_instance, VAMaterialType material, bool use_flat_transmission)
+void VAWorld::on_node_mesh_changed(Node3D *mesh_node, VAMaterialType material, bool use_flat_transmission)
 {
-    if (!mesh_instance || !mesh_instance->has_meta(PrimitiveMetaKey()))
+    if (!mesh_node || !mesh_node->has_meta(PrimitiveMetaKey()))
         return;
 
     // Held locally so the ref outlives remove_primitive clearing the meta below
-    Ref<VAPrimitiveRef> ref = mesh_instance->get_meta(PrimitiveMetaKey());
+    Ref<VAPrimitiveRef> ref = mesh_node->get_meta(PrimitiveMetaKey());
     if (ref.is_null())
         return;
 
-    invalidate_shared_mesh((SharedMesh *)ref->shared_geometry);
-    remove_primitive(mesh_instance, false);
-    create_primitive(mesh_instance, material, use_flat_transmission);
+    invalidate_edited_mesh((SharedMesh *)ref->shared_geometry);
+    remove_primitive(mesh_node, false);
+    create_mesh_node_primitive(mesh_node, material, use_flat_transmission);
 }
 
-VAMeshPrimitive *VAWorld::create_shared_mesh_primitive(const Ref<Resource> &resource, std::function<std::vector<VAVector>(VAVector &, VAVector &)> read_triangles, VAMaterialType material, const VAMatrix &transform, Node *node, SharedMesh *&out_shared_mesh)
+VAMeshPrimitive *VAWorld::create_shared_mesh_primitive(const TriangleReader &reader, VAMaterialType material, const VAMatrix &transform, Node *node, SharedMesh *&out_shared_mesh)
 {
     out_shared_mesh = nullptr;
 
+    const Ref<Resource> &resource = reader.resource;
     SharedMesh *shared_mesh;
     auto it = shared_meshes.find(resource->get_instance_id());
 
@@ -789,10 +823,15 @@ VAMeshPrimitive *VAWorld::create_shared_mesh_primitive(const Ref<Resource> &reso
     else
     {
         VAVector min, max;
-        std::vector<VAVector> triangles = read_triangles(min, max);
+        std::vector<VAVector> triangles = reader.read(min, max);
 
         if (triangles.empty())
+        {
+            if (reader.empty_reason)
+                VA_WARN(resource->get_class(), " ", node->get_name(), " will not affect raytracing as ", reader.empty_reason);
+
             return nullptr;
+        }
 
         ::VAMesh *mesh = nullptr;
         VAResult mesh_result = vaMeshCreate(triangles.data(), (int)triangles.size(), min, max, &mesh);
@@ -806,6 +845,9 @@ VAMeshPrimitive *VAWorld::create_shared_mesh_primitive(const Ref<Resource> &reso
 
         shared_mesh = new SharedMesh{ mesh, resource, 0 };
         shared_meshes[resource->get_instance_id()] = shared_mesh;
+
+        if (edited_meshes.count(resource->get_instance_id()) == 0)
+            mesh_bvh_cache::apply(resource, mesh, std::move(triangles));
     }
 
     // Counted before creating the primitive, so release_shared_mesh cleans up a mesh that was created above if this fails
@@ -840,22 +882,14 @@ bool VAWorld::add_shared_mesh_primitive(VAMeshPrimitive *prim, SharedMesh *share
     return false;
 }
 
-VAMeshPrimitive *VAWorld::add_shape_mesh_primitive(CollisionShape3D *collision_shape, const Ref<Shape3D> &shape, const char *kind_name, std::function<std::vector<VAVector>(VAVector &, VAVector &)> read_triangles, const char *empty_reason, VAMaterialType material, const VAMatrix &transform, SharedMesh *&out_shared_mesh)
+VAMeshPrimitive *VAWorld::add_shape_mesh_primitive(CollisionShape3D *collision_shape, const TriangleReader &reader, VAMaterialType material, const VAMatrix &transform, SharedMesh *&out_shared_mesh)
 {
-    VAMeshPrimitive *prim = create_shared_mesh_primitive(shape, [&](VAVector &min, VAVector &max)
-    {
-        std::vector<VAVector> triangles = read_triangles(min, max);
-
-        if (triangles.empty())
-            VA_WARN(shape->get_class(), " ", collision_shape->get_name(), " will not affect raytracing as ", empty_reason);
-
-        return triangles;
-    }, material, transform, collision_shape, out_shared_mesh);
+    VAMeshPrimitive *prim = create_shared_mesh_primitive(reader, material, transform, collision_shape, out_shared_mesh);
 
     if (!prim)
         return nullptr;
 
-    if (!add_shared_mesh_primitive(prim, out_shared_mesh, collision_shape, String("CollisionShape3D ") + kind_name))
+    if (!add_shared_mesh_primitive(prim, out_shared_mesh, collision_shape, String("CollisionShape3D ") + reader.resource->get_class()))
         return nullptr;
 
     return prim;
@@ -874,6 +908,15 @@ void VAWorld::release_shared_mesh(SharedMesh *shared_mesh)
         VA_ERROR("VAWorld::release_shared_mesh failed to destroy a mesh (VAResult=", VAResultToString(destroy_result), ")");
 
     delete shared_mesh;
+}
+
+void VAWorld::invalidate_edited_mesh(SharedMesh *shared_mesh)
+{
+    if (!shared_mesh)
+        return;
+
+    edited_meshes.insert(shared_mesh->resource->get_instance_id());
+    invalidate_shared_mesh(shared_mesh);
 }
 
 void VAWorld::invalidate_shared_mesh(SharedMesh *shared_mesh)
@@ -1069,44 +1112,32 @@ void VAWorld::update_collision_shape_primitive(CollisionShape3D *collision_shape
 
 void VAWorld::add_primitive(Node *node, VAMaterialType material, bool use_flat_transmission, PropagateMode propagateMode, bool recursive)
 {
-    // A node's own material meta always wins.
-    bool has_own_material = node->has_meta(MaterialMetaKey());
+    std::optional<VAMaterialType> own_material;
 
-    if (has_own_material)
+    if (node->has_meta(MaterialMetaKey()))
     {
-        material = get_material(node);
+        own_material = get_material(node);
     }
 
-    // A propagation propagateMode declared here constrains the cascade into this node's descendants. Defaults to the inherited propagateMode.
-    propagateMode = read_propagate_mode(node, propagateMode);
-
-    // Use this specific transmission override rather than the parent's.
-    if (node->has_meta(UseFlatTransmissionMetaKey()))
+    // The cascade into children still uses the material when it doesn't apply to this node - a filtered-out mesh can still have a collider descendant that should receive it
+    if (resolve_material(node, own_material, material, use_flat_transmission, propagateMode) && (own_material || passes_layer_masks(node)))
     {
-        use_flat_transmission = node->get_meta(UseFlatTransmissionMetaKey());
-    }
-
-    // Ignore nodes without materials.
-    if (material != VAMaterialAir)
-    {
-        // An inherited material only applies to this node if it passes the inherited propagateMode. The cascade into children still uses the unfiltered material - a filtered-out mesh can still have a collider descendant that should receive the material.
-        if (has_own_material || passes_propagation_filter(node, propagateMode))
+        if (CSGBox3D *csg_box = Object::cast_to<CSGBox3D>(node))
+            create_primitive(csg_box, material);
+        else if (CSGCylinder3D *csg_cylinder = Object::cast_to<CSGCylinder3D>(node))
+            create_primitive(csg_cylinder, material);
+        else if (CSGSphere3D *csg_sphere = Object::cast_to<CSGSphere3D>(node))
+            create_primitive(csg_sphere, material);
+        else if (CollisionShape3D *collision_shape = Object::cast_to<CollisionShape3D>(node))
         {
-            if (CSGBox3D *csg_box = Object::cast_to<CSGBox3D>(node))
-                create_primitive(csg_box, material);
-            else if (CSGCylinder3D *csg_cylinder = Object::cast_to<CSGCylinder3D>(node))
-                create_primitive(csg_cylinder, material);
-            else if (CSGSphere3D *csg_sphere = Object::cast_to<CSGSphere3D>(node))
-                create_primitive(csg_sphere, material);
-            else if (CollisionShape3D *collision_shape = Object::cast_to<CollisionShape3D>(node))
-            {
-                // Godot has no signal for this changing, so toggling it at runtime needs a sync_primitive call
-                if (!collision_shape->is_disabled())
-                    create_primitive(collision_shape, material);
-            }
-            else if (MeshInstance3D *mesh_instance = Object::cast_to<MeshInstance3D>(node))
-                create_primitive(mesh_instance, material, use_flat_transmission);
+            // Godot has no signal for this changing, so toggling it at runtime needs a sync_primitive call
+            if (!collision_shape->is_disabled())
+                create_primitive(collision_shape, material);
         }
+        else if (MeshInstance3D *mesh_instance = Object::cast_to<MeshInstance3D>(node))
+            create_mesh_node_primitive(mesh_instance, material, use_flat_transmission);
+        else if (CSGMesh3D *csg_mesh = Object::cast_to<CSGMesh3D>(node))
+            create_mesh_node_primitive(csg_mesh, material, false); // Flat transmission metadata only applies to MeshInstance3D
     }
 
     if (recursive)

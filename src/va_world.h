@@ -5,6 +5,7 @@
 #include <godot_cpp/classes/collision_shape3d.hpp>
 #include <godot_cpp/classes/csg_box3d.hpp>
 #include <godot_cpp/classes/csg_cylinder3d.hpp>
+#include <godot_cpp/classes/csg_mesh3d.hpp>
 #include <godot_cpp/classes/csg_sphere3d.hpp>
 #include <godot_cpp/classes/mesh_instance3d.hpp>
 #include <godot_cpp/classes/node3d.hpp>
@@ -27,8 +28,11 @@ extern "C"
 #include "va_engine_util.h"
 #include "va_primitive_ref.h"
 
+#include <functional>
 #include <memory>
+#include <optional>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 using namespace godot;
@@ -61,6 +65,25 @@ constexpr const char *MISSING_LISTENER_HINT = "Ensure the VAListener node is cre
 class VAWorld : public Node3D
 {
     GDCLASS(VAWorld, Node3D);
+
+public:
+    // How to read the triangles of a node that's raytraced as a shared mesh
+    struct TriangleReader
+    {
+        // Empty for every node that isn't raytraced as a mesh
+        std::function<std::vector<VAVector>(VAVector &, VAVector &)> read;
+
+        // The Mesh or Shape3D the triangles come from
+        Ref<Resource> resource;
+
+        // For the warning when there are no triangles. nullptr for no warning
+        const char *empty_reason = nullptr;
+    };
+
+    static TriangleReader get_triangle_reader(Node *node);
+
+    // Applies a node's metadata on top of what it inherits, ready to pass down to its children. Returns whether its material applies to the node itself, before any layer masks. Exports use this too, where there's no world
+    static bool resolve_material(Node *node, std::optional<VAMaterialType> own_material, VAMaterialType &material, bool &use_flat_transmission, PropagateMode &propagate_mode);
 
 private:
     ::VAWorld *world = nullptr;
@@ -144,8 +167,8 @@ private:
     // Reads this node's own propagate metadata, falling back to the mode inherited from an ancestor.
     static PropagateMode read_propagate_mode(Node *node, PropagateMode inherited);
 
-    // Whether a cascading material reaches this node, given a filter declared on an ancestor. Not static - reads render_layers / collision_layers.
-    bool passes_propagation_filter(Node *node, PropagateMode propagateMode);
+    // This world's render/collision layer masks control which nodes an inherited material is applied to
+    bool passes_layer_masks(Node *node);
 
     VAPrimitiveRef *attach_watcher(Node3D *node, void *primitive, VAPrimitiveKind kind, std::function<void()> update);
 
@@ -153,11 +176,13 @@ private:
     void create_primitive(CSGCylinder3D *csg_cylinder, VAMaterialType material);
     void create_primitive(CSGSphere3D *csg_sphere, VAMaterialType material);
     void create_primitive(CollisionShape3D *collision_shape, VAMaterialType material);
-    void create_primitive(MeshInstance3D *mesh_instance, VAMaterialType material, bool use_flat_transmission);
+
+    // For a MeshInstance3D or CSGMesh3D
+    void create_mesh_node_primitive(Node3D *mesh_node, VAMaterialType material, bool use_flat_transmission);
 
     void update_collision_shape_primitive(CollisionShape3D *collision_shape, VAPrimitiveRef *ref);
     void on_collision_shape_changed(CollisionShape3D *collision_shape);
-    void on_mesh_instance_changed(MeshInstance3D *mesh_instance, VAMaterialType material, bool use_flat_transmission);
+    void on_node_mesh_changed(Node3D *mesh_node, VAMaterialType material, bool use_flat_transmission);
 
     // A VAMesh built once per Godot Mesh/Shape3D resource and shared by every mesh primitive created from it. Stored on the world rather than as resource metadata, since a VAMesh can only belong to one world
     struct SharedMesh
@@ -167,21 +192,25 @@ private:
         int reference_count = 0;
     };
 
-    // Keyed by the resource's instance id. Runtime edits to a Mesh resource (e.g. ArrayMesh surfaces) aren't detected, so nodes keep its old triangles until they're re-added
+    // Keyed by the resource's instance id. An edited Mesh or Shape3D resource emits changed, and each node using it rebuilds its primitive
     std::unordered_map<uint64_t, SharedMesh *> shared_meshes;
 
-    // read_triangles is only called if the resource doesn't have a shared mesh yet. Returns nullptr if it has no triangles or creation failed
-    VAMeshPrimitive *create_shared_mesh_primitive(const Ref<Resource> &resource, std::function<std::vector<VAVector>(VAVector &, VAVector &)> read_triangles, VAMaterialType material, const VAMatrix &transform, Node *node, SharedMesh *&out_shared_mesh);
+    // Instance ids of resources edited while the game is running. These never use the BVH cache again, or editing one every frame would fill the disk
+    std::unordered_set<uint64_t> edited_meshes;
+
+    // The reader is only called if its resource doesn't have a shared mesh yet. Returns nullptr if it has no triangles or creation failed
+    VAMeshPrimitive *create_shared_mesh_primitive(const TriangleReader &reader, VAMaterialType material, const VAMatrix &transform, Node *node, SharedMesh *&out_shared_mesh);
     void release_shared_mesh(SharedMesh *shared_mesh);
 
     // Adds a primitive from create_shared_mesh_primitive to the world. On failure it's destroyed and its shared mesh released
     bool add_shared_mesh_primitive(VAMeshPrimitive *prim, SharedMesh *shared_mesh, Node *node, const String &context);
 
-    // create_shared_mesh_primitive + add_shared_mesh_primitive for a CollisionShape3D's shape resource, warning "<class> <name> will not affect raytracing as <empty_reason>" if it has no triangles
-    VAMeshPrimitive *add_shape_mesh_primitive(CollisionShape3D *collision_shape, const Ref<Shape3D> &shape, const char *kind_name, std::function<std::vector<VAVector>(VAVector &, VAVector &)> read_triangles, const char *empty_reason, VAMaterialType material, const VAMatrix &transform, SharedMesh *&out_shared_mesh);
+    // create_shared_mesh_primitive + add_shared_mesh_primitive for a CollisionShape3D's shape resource
+    VAMeshPrimitive *add_shape_mesh_primitive(CollisionShape3D *collision_shape, const TriangleReader &reader, VAMaterialType material, const VAMatrix &transform, SharedMesh *&out_shared_mesh);
 
     // Stops new primitives reusing this shared mesh, e.g. after its Shape3D changed. Existing primitives keep it until they're removed
     void invalidate_shared_mesh(SharedMesh *shared_mesh);
+    void invalidate_edited_mesh(SharedMesh *shared_mesh);
 
 protected:
     static void _bind_methods();

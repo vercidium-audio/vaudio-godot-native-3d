@@ -2,12 +2,13 @@
 
 extends "res://scenarios/lib/scenario.gd"
 
-# Resizes a sealed CSGBox3D partition and toggles a child CSG shape's operation. Node property edits have no change signal, so they're applied with VAWorld.sync_primitive, same as metadata changes
+# Resizes a sealed CSGBox3D partition and toggles a child CSG shape's operation. Node property edits have no change signal, so they're applied with VAWorld.sync_primitive, same as metadata changes. A CSGMesh3D's mesh is a resource, so editing that is picked up on its own
 
 const SEALED := Vector3(DIM.PARTITION_THICKNESS_METRES, 7, 9)
 const NARROW := Vector3(DIM.PARTITION_THICKNESS_METRES, 7, 1)
 
 var partition: CSGBox3D
+var csg_mesh: CSGMesh3D
 
 func _init() -> void:
 	scene = REVERB_ROOM
@@ -38,9 +39,28 @@ func run() -> void:
 	await measure_muffling("subtraction child", "child switched to subtraction - Godot cuts a doorway, vaudio still treats it as solid")
 	doorway.queue_free()
 
+	if VA.SUPPORTS_CSG_MESH:
+		resize(NARROW)
+		await check_csg_mesh()
+
 	check(sealed.y < 0.1, "muffling HF %.4f with the CSG partition sealing the room, expected heavily muffled" % sealed.y)
 	check(narrow.y > 0.9, "muffling HF %.4f after narrowing the CSG partition, expected almost unmuffled" % narrow.y)
 	check(absf(resealed.y - sealed.y) < 0.02, "muffling HF %.4f after resealing didn't return to %.4f" % [resealed.y, sealed.y])
+
+func check_csg_mesh() -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = DIM.SEALING_SIZE
+	csg_mesh = DIM.add_reverb_room_csg_mesh_partition(root, mesh, "brick")
+
+	var sealed := await measure_muffling("CSG mesh sealed", "CSG mesh sealing the room - expect muffled speech")
+	mesh.size = DIM.NARROW_SIZE
+	var narrow := await measure_muffling("CSG mesh narrowed", "CSG mesh narrowed to a column - expect clear speech")
+	mesh.size = DIM.SEALING_SIZE
+	var resealed := await measure_muffling("CSG mesh resealed", "CSG mesh resized to seal the room again - expect muffled speech")
+
+	check(sealed.y < 0.1, "muffling HF %.4f with the CSG mesh sealing the room, expected heavily muffled" % sealed.y)
+	check(narrow.y > 0.9, "muffling HF %.4f after narrowing the CSG mesh, expected almost unmuffled" % narrow.y)
+	check(absf(resealed.y - sealed.y) < 0.02, "muffling HF %.4f after resealing the CSG mesh didn't return to %.4f" % [resealed.y, sealed.y])
 
 func resize(size: Vector3) -> void:
 	partition.size = size
@@ -48,4 +68,6 @@ func resize(size: Vector3) -> void:
 
 func teardown() -> void:
 	partition.queue_free()
+	if csg_mesh != null:
+		csg_mesh.queue_free()
 	await wait_raytraced()

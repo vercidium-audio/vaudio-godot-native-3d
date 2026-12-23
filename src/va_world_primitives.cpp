@@ -1099,7 +1099,11 @@ void VAWorld::add_primitive(Node *node, VAMaterialType material, bool use_flat_t
             else if (CSGSphere3D *csg_sphere = Object::cast_to<CSGSphere3D>(node))
                 create_primitive(csg_sphere, material);
             else if (CollisionShape3D *collision_shape = Object::cast_to<CollisionShape3D>(node))
-                create_primitive(collision_shape, material);
+            {
+                // Godot has no signal for this changing, so toggling it at runtime needs a sync_primitive call
+                if (!collision_shape->is_disabled())
+                    create_primitive(collision_shape, material);
+            }
             else if (MeshInstance3D *mesh_instance = Object::cast_to<MeshInstance3D>(node))
                 create_primitive(mesh_instance, material, use_flat_transmission);
         }

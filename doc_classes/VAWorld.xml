@@ -89,7 +89,7 @@
 			<return type="void" />
 			<param index="0" name="node" type="Node" />
 			<description>
-				Call this after changing [param node]'s material, flat transmission or propagate metadata at runtime - it isn't picked up otherwise. Re-creates every primitive under [param node]'s top-level scene node (usually the whole scene), so avoid calling it every frame.
+				Call this after changing [param node]'s material, flat transmission or propagate metadata at runtime, or toggling a [CollisionShape3D]'s [code]disabled[/code] property - it isn't picked up otherwise. Re-creates every primitive under [param node]'s top-level scene node (usually the whole scene), so avoid calling it every frame.
 			</description>
 		</method>
 	</methods>
